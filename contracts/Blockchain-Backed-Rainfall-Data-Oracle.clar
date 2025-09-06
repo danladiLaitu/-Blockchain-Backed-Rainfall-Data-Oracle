@@ -5,6 +5,7 @@
 (define-constant ERR_ALREADY_EXISTS (err u103))
 (define-constant ERR_INSUFFICIENT_FUNDS (err u104))
 (define-constant ERR_INVALID_THRESHOLD (err u105))
+(define-constant ERR_LOW_REPUTATION (err u106))
 
 (define-data-var next-reading-id uint u1)
 (define-data-var total-sensors uint u0)
@@ -13,6 +14,17 @@
 
 (define-map authorized-sensors principal bool)
 (define-map sensor-locations principal {latitude: int, longitude: int, region: (string-ascii 50)})
+(define-map sensor-reputation 
+  principal 
+  {
+    total-readings: uint,
+    accurate-readings: uint,
+    flagged-readings: uint,
+    reputation-score: uint,
+    last-reading-time: uint,
+    consecutive-normal: uint
+  }
+)
 
 (define-map rainfall-readings 
   uint 
@@ -68,6 +80,16 @@
     (asserts! (is-none (map-get? authorized-sensors sensor)) ERR_ALREADY_EXISTS)
     (map-set authorized-sensors sensor true)
     (map-set sensor-locations sensor {latitude: latitude, longitude: longitude, region: region})
+    (map-set sensor-reputation sensor 
+      {
+        total-readings: u0,
+        accurate-readings: u0,
+        flagged-readings: u0,
+        reputation-score: u100,
+        last-reading-time: u0,
+        consecutive-normal: u0
+      }
+    )
     (var-set total-sensors (+ (var-get total-sensors) u1))
     (ok true)
   )
@@ -97,6 +119,7 @@
       )
       
       (var-set next-reading-id (+ reading-id u1))
+      (unwrap! (update-sensor-reputation tx-sender rainfall-mm (get region sensor-info)) ERR_INVALID_DATA)
       (unwrap! (update-daily-aggregate (get region sensor-info) rainfall-mm) ERR_INVALID_DATA)
       (unwrap! (check-insurance-triggers (get region sensor-info) rainfall-mm) ERR_INVALID_DATA)
       (ok reading-id)
@@ -126,6 +149,93 @@
           reading-count: new-count,
           average-rainfall: new-average
         }
+      )
+      (ok true)
+    )
+  )
+)
+
+(define-private (update-sensor-reputation (sensor principal) (rainfall-mm uint) (region (string-ascii 50)))
+  (let
+    (
+      (current-rep (default-to 
+        {total-readings: u0, accurate-readings: u0, flagged-readings: u0, reputation-score: u100, last-reading-time: u0, consecutive-normal: u0}
+        (map-get? sensor-reputation sensor)
+      ))
+      (is-anomaly (detect-anomaly sensor rainfall-mm region))
+      (time-gap (- stacks-block-height (get last-reading-time current-rep)))
+    )
+    (let
+      (
+        (new-total (+ (get total-readings current-rep) u1))
+        (new-accurate (if is-anomaly (get accurate-readings current-rep) (+ (get accurate-readings current-rep) u1)))
+        (new-flagged (if is-anomaly (+ (get flagged-readings current-rep) u1) (get flagged-readings current-rep)))
+        (new-consecutive (if is-anomaly u0 (+ (get consecutive-normal current-rep) u1)))
+        (accuracy-rate (if (> new-total u0) (/ (* new-accurate u100) new-total) u100))
+        (consecutive-bonus (if (> new-consecutive u10) u5 u0))
+        (time-penalty (if (> time-gap u1000) u5 u0))
+        (new-score (if (> (+ accuracy-rate consecutive-bonus) time-penalty) (- (+ accuracy-rate consecutive-bonus) time-penalty) u0))
+      )
+      (map-set sensor-reputation sensor
+        {
+          total-readings: new-total,
+          accurate-readings: new-accurate,
+          flagged-readings: new-flagged,
+          reputation-score: (if (> new-score u100) u100 new-score),
+          last-reading-time: stacks-block-height,
+          consecutive-normal: new-consecutive
+        }
+      )
+      (ok true)
+    )
+  )
+)
+
+(define-private (detect-anomaly (sensor principal) (rainfall-mm uint) (region (string-ascii 50)))
+  (let
+    (
+      (today (/ stacks-block-height u144))
+      (regional-avg (default-to 
+        {total-rainfall: u50, reading-count: u1, average-rainfall: u50}
+        (map-get? daily-aggregates {date: today, region: region})
+      ))
+      (avg-rainfall (get average-rainfall regional-avg))
+      (deviation-threshold (+ avg-rainfall u100))
+    )
+    (or (> rainfall-mm deviation-threshold) (and (> avg-rainfall u20) (is-eq rainfall-mm u0)))
+  )
+)
+
+(define-public (flag-sensor (sensor principal))
+  (let
+    (
+      (current-rep (unwrap! (map-get? sensor-reputation sensor) ERR_NOT_FOUND))
+    )
+    (begin
+      (asserts! (is-eq tx-sender CONTRACT_OWNER) ERR_UNAUTHORIZED)
+      (map-set sensor-reputation sensor
+        (merge current-rep {
+          flagged-readings: (+ (get flagged-readings current-rep) u1),
+          reputation-score: (if (> (get reputation-score current-rep) u10) (- (get reputation-score current-rep) u10) u0)
+        })
+      )
+      (ok true)
+    )
+  )
+)
+
+(define-public (reward-sensor (sensor principal))
+  (let
+    (
+      (current-rep (unwrap! (map-get? sensor-reputation sensor) ERR_NOT_FOUND))
+    )
+    (begin
+      (asserts! (is-eq tx-sender CONTRACT_OWNER) ERR_UNAUTHORIZED)
+      (map-set sensor-reputation sensor
+        (merge current-rep {
+          accurate-readings: (+ (get accurate-readings current-rep) u5),
+          reputation-score: (if (> (+ (get reputation-score current-rep) u5) u100) u100 (+ (get reputation-score current-rep) u5))
+        })
       )
       (ok true)
     )
@@ -289,5 +399,32 @@
       (start-id (if (> (var-get next-reading-id) limit) (- (var-get next-reading-id) limit) u1))
     )
     (ok start-id)
+  )
+)
+
+(define-read-only (get-sensor-reputation (sensor principal))
+  (map-get? sensor-reputation sensor)
+)
+
+(define-read-only (get-trusted-sensors (min-reputation uint))
+  (ok min-reputation)
+)
+
+(define-read-only (is-sensor-trusted (sensor principal))
+  (let
+    (
+      (rep (default-to 
+        {total-readings: u0, accurate-readings: u0, flagged-readings: u0, reputation-score: u0, last-reading-time: u0, consecutive-normal: u0}
+        (map-get? sensor-reputation sensor)
+      ))
+    )
+    (>= (get reputation-score rep) u70)
+  )
+)
+
+(define-public (require-trusted-sensor (sensor principal))
+  (begin
+    (asserts! (is-sensor-trusted sensor) ERR_LOW_REPUTATION)
+    (ok true)
   )
 )
