@@ -13,6 +13,7 @@
 (define-data-var flood-threshold uint u500)
 
 (define-map authorized-sensors principal bool)
+(define-map deactivated-sensors principal bool)
 (define-map sensor-locations principal {latitude: int, longitude: int, region: (string-ascii 50)})
 (define-map sensor-reputation 
   principal 
@@ -103,6 +104,7 @@
     )
     (begin
       (asserts! (default-to false (map-get? authorized-sensors tx-sender)) ERR_UNAUTHORIZED)
+      (asserts! (not (default-to false (map-get? deactivated-sensors tx-sender))) ERR_UNAUTHORIZED)
       (asserts! (> rainfall-mm u0) ERR_INVALID_DATA)
       (asserts! (<= rainfall-mm u1000) ERR_INVALID_DATA)
       
@@ -427,4 +429,30 @@
     (asserts! (is-sensor-trusted sensor) ERR_LOW_REPUTATION)
     (ok true)
   )
+)
+
+(define-public (deactivate-sensor (sensor principal))
+  (begin
+    (asserts! (is-eq tx-sender CONTRACT_OWNER) ERR_UNAUTHORIZED)
+    (asserts! (default-to false (map-get? authorized-sensors sensor)) ERR_NOT_FOUND)
+    (asserts! (is-none (map-get? deactivated-sensors sensor)) ERR_ALREADY_EXISTS)
+    (map-set deactivated-sensors sensor true)
+    (map-delete authorized-sensors sensor)
+    (ok true)
+  )
+)
+
+(define-public (reactivate-sensor (sensor principal))
+  (begin
+    (asserts! (is-eq tx-sender CONTRACT_OWNER) ERR_UNAUTHORIZED)
+    (asserts! (default-to false (map-get? deactivated-sensors sensor)) ERR_NOT_FOUND)
+    (asserts! (is-none (map-get? authorized-sensors sensor)) ERR_ALREADY_EXISTS)
+    (map-set authorized-sensors sensor true)
+    (map-delete deactivated-sensors sensor)
+    (ok true)
+  )
+)
+
+(define-read-only (is-sensor-deactivated (sensor principal))
+  (default-to false (map-get? deactivated-sensors sensor))
 )

@@ -1,4 +1,4 @@
-# 🌧️ Blockchain-Backed Rainfall Data Oracle
+#  Blockchain-Backed Rainfall Data Oracle
 
 ## 📝 Overview
 
@@ -11,6 +11,7 @@ A decentralized oracle system that records verified rainfall data on the Bitcoin
 - 🛡️ **Smart Insurance**: Automated crop insurance payouts based on drought/flood thresholds
 - 🔒 **Tamper-Proof**: All data stored immutably on the blockchain
 - 🌍 **Geographic Tracking**: Location-based data with latitude/longitude coordinates
+- 🔄 **Sensor Lifecycle Management**: Flexible deactivation and reactivation of sensors for maintenance or replacement
 
 ## 🚀 Quick Start
 
@@ -51,9 +52,21 @@ clarinet test
 
 #### Set Weather Thresholds
 ```clarity
-(contract-call? .Blockchain-Backed-Rainfall-Data-Oracle set-thresholds 
+(contract-call? .Blockchain-Backed-Rainfall-Data-Oracle set-thresholds
   u10   ;; drought threshold (10mm)
   u500) ;; flood threshold (500mm)
+```
+
+#### Deactivate Sensor
+```clarity
+(contract-call? .Blockchain-Backed-Rainfall-Data-Oracle deactivate-sensor
+  'ST1PQHQKV0RJXZFY1DGX8MNSNYVE3VGZJSRTPGZGM) ;; sensor address
+```
+
+#### Reactivate Sensor
+```clarity
+(contract-call? .Blockchain-Backed-Rainfall-Data-Oracle reactivate-sensor
+  'ST1PQHQKV0RJXZFY1DGX8MNSNYVE3VGZJSRTPGZGM) ;; sensor address
 ```
 
 ### 🌧️ For IoT Sensors
@@ -98,6 +111,12 @@ clarinet test
 (contract-call? .Blockchain-Backed-Rainfall-Data-Oracle get-contract-stats)
 ```
 
+#### Check Sensor Status
+```clarity
+(contract-call? .Blockchain-Backed-Rainfall-Data-Oracle is-sensor-deactivated
+  'ST1PQHQKV0RJXZFY1DGX8MNSNYVE3VGZJSRTPGZGM) ;; sensor address
+```
+
 ## 📋 Data Structures
 
 ### 🌧️ Rainfall Reading
@@ -127,6 +146,7 @@ clarinet test
 - ✅ **Data Validation**: Rainfall values must be within realistic ranges (0-1000mm)
 - ✅ **Owner-Only Functions**: Critical functions restricted to contract owner
 - ✅ **Immutable Records**: All rainfall data permanently stored on blockchain
+- ✅ **Sensor Lifecycle Security**: Deactivated sensors cannot submit data, preventing unauthorized access
 
 ## 🧪 Testing
 
