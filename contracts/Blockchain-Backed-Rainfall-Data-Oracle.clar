@@ -73,6 +73,14 @@
   }
 )
 
+(define-map sensor-calibration
+  principal
+  {
+    last-calibration: uint,
+    calibration-interval: uint
+  }
+)
+
 (define-data-var next-claim-id uint u1)
 
 (define-public (register-sensor (sensor principal) (latitude int) (longitude int) (region (string-ascii 50)))
@@ -81,7 +89,7 @@
     (asserts! (is-none (map-get? authorized-sensors sensor)) ERR_ALREADY_EXISTS)
     (map-set authorized-sensors sensor true)
     (map-set sensor-locations sensor {latitude: latitude, longitude: longitude, region: region})
-    (map-set sensor-reputation sensor 
+    (map-set sensor-reputation sensor
       {
         total-readings: u0,
         accurate-readings: u0,
@@ -89,6 +97,12 @@
         reputation-score: u100,
         last-reading-time: u0,
         consecutive-normal: u0
+      }
+    )
+    (map-set sensor-calibration sensor
+      {
+        last-calibration: stacks-block-height,
+        calibration-interval: u1008
       }
     )
     (var-set total-sensors (+ (var-get total-sensors) u1))
@@ -101,14 +115,16 @@
     (
       (reading-id (var-get next-reading-id))
       (sensor-info (unwrap! (map-get? sensor-locations tx-sender) ERR_UNAUTHORIZED))
+      (calibration-info (unwrap! (map-get? sensor-calibration tx-sender) ERR_UNAUTHORIZED))
     )
     (begin
       (asserts! (default-to false (map-get? authorized-sensors tx-sender)) ERR_UNAUTHORIZED)
       (asserts! (not (default-to false (map-get? deactivated-sensors tx-sender))) ERR_UNAUTHORIZED)
       (asserts! (> rainfall-mm u0) ERR_INVALID_DATA)
       (asserts! (<= rainfall-mm u1000) ERR_INVALID_DATA)
-      
-      (map-set rainfall-readings reading-id 
+      (asserts! (<= (- stacks-block-height (get last-calibration calibration-info)) (get calibration-interval calibration-info)) ERR_INVALID_DATA)
+
+      (map-set rainfall-readings reading-id
         {
           sensor: tx-sender,
           timestamp: stacks-block-height,
@@ -119,7 +135,7 @@
           verified: true
         }
       )
-      
+
       (var-set next-reading-id (+ reading-id u1))
       (unwrap! (update-sensor-reputation tx-sender rainfall-mm (get region sensor-info)) ERR_INVALID_DATA)
       (unwrap! (update-daily-aggregate (get region sensor-info) rainfall-mm) ERR_INVALID_DATA)
@@ -455,4 +471,27 @@
 
 (define-read-only (is-sensor-deactivated (sensor principal))
   (default-to false (map-get? deactivated-sensors sensor))
+)
+
+(define-public (calibrate-sensor (sensor principal) (new-interval uint))
+  (let
+    (
+      (calibration-info (unwrap! (map-get? sensor-calibration sensor) ERR_NOT_FOUND))
+    )
+    (begin
+      (asserts! (is-eq tx-sender CONTRACT_OWNER) ERR_UNAUTHORIZED)
+      (asserts! (> new-interval u0) ERR_INVALID_DATA)
+      (map-set sensor-calibration sensor
+        {
+          last-calibration: stacks-block-height,
+          calibration-interval: new-interval
+        }
+      )
+      (ok true)
+    )
+  )
+)
+
+(define-read-only (get-sensor-calibration (sensor principal))
+  (map-get? sensor-calibration sensor)
 )

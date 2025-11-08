@@ -12,6 +12,7 @@ A decentralized oracle system that records verified rainfall data on the Bitcoin
 - 🔒 **Tamper-Proof**: All data stored immutably on the blockchain
 - 🌍 **Geographic Tracking**: Location-based data with latitude/longitude coordinates
 - 🔄 **Sensor Lifecycle Management**: Flexible deactivation and reactivation of sensors for maintenance or replacement
+- 🔧 **Sensor Calibration Tracking**: Automated calibration management to ensure sensor accuracy and reliability over time
 
 ## 🚀 Quick Start
 
@@ -66,6 +67,12 @@ clarinet test
 #### Reactivate Sensor
 ```clarity
 (contract-call? .Blockchain-Backed-Rainfall-Data-Oracle reactivate-sensor
+#### Calibrate Sensor
+```clarity
+(contract-call? .Blockchain-Backed-Rainfall-Data-Oracle calibrate-sensor
+  'ST1PQHQKV0RJXZFY1DGX8MNSNYVE3VGZJSRTPGZGM  ;; sensor address
+  u2016)                                         ;; new calibration interval (2 weeks in blocks)
+```
   'ST1PQHQKV0RJXZFY1DGX8MNSNYVE3VGZJSRTPGZGM) ;; sensor address
 ```
 
@@ -108,6 +115,11 @@ clarinet test
 
 #### Check Contract Statistics
 ```clarity
+#### Check Sensor Calibration
+```clarity
+(contract-call? .Blockchain-Backed-Rainfall-Data-Oracle get-sensor-calibration
+  'ST1PQHQKV0RJXZFY1DGX8MNSNYVE3VGZJSRTPGZGM) ;; sensor address
+```
 (contract-call? .Blockchain-Backed-Rainfall-Data-Oracle get-contract-stats)
 ```
 
@@ -134,6 +146,7 @@ clarinet test
 
 ### 🛡️ Insurance Policy
 - **farmer**: Policy holder address
+- ✅ **Calibration Enforcement**: Sensors must be calibrated within specified intervals to submit data, ensuring ongoing accuracy
 - **region**: Coverage area
 - **coverage-amount**: Maximum payout in STX
 - **premium-paid**: Insurance cost
@@ -170,6 +183,7 @@ clarinet console
 
 ## 📄 License
 
+- [ ] Sensor calibration dashboard
 This project is licensed under the MIT License - see the LICENSE file for details.
 
 ## 🆘 Support
