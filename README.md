@@ -13,6 +13,7 @@ A decentralized oracle system that records verified rainfall data on the Bitcoin
 - 🌍 **Geographic Tracking**: Location-based data with latitude/longitude coordinates
 - 🔄 **Sensor Lifecycle Management**: Flexible deactivation and reactivation of sensors for maintenance or replacement
 - 🔧 **Sensor Calibration Tracking**: Automated calibration management to ensure sensor accuracy and reliability over time
+- 🔍 **Peer Review System**: Decentralized validation of rainfall readings by trusted sensors
 
 ## 🚀 Quick Start
 

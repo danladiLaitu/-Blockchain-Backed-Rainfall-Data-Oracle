@@ -81,7 +81,24 @@
   }
 )
 
+(define-map pending-reviews
+  uint
+  {
+    reading-id: uint,
+    votes-for: uint,
+    votes-against: uint,
+    total-voters: uint,
+    finalized: bool
+  }
+)
+
+(define-map review-votes
+  {review-id: uint, voter: principal}
+  bool
+)
+
 (define-data-var next-claim-id uint u1)
+(define-data-var next-review-id uint u1)
 
 (define-public (register-sensor (sensor principal) (latitude int) (longitude int) (region (string-ascii 50)))
   (begin
@@ -488,6 +505,53 @@
         }
       )
       (ok true)
+    )
+  )
+)
+(define-public (request-peer-review (reading-id uint))
+  (begin
+    (asserts! (is-sensor-trusted tx-sender) ERR_LOW_REPUTATION)
+    (asserts! (is-some (map-get? rainfall-readings reading-id)) ERR_NOT_FOUND)
+    (let ((review-id (var-get next-review-id)))
+      (map-set pending-reviews review-id {reading-id: reading-id, votes-for: u0, votes-against: u0, total-voters: u0, finalized: false})
+      (var-set next-review-id (+ review-id u1))
+      (ok review-id)
+    )
+  )
+)
+(define-public (vote-on-review (review-id uint) (vote bool))
+  (let ((review (unwrap! (map-get? pending-reviews review-id) ERR_NOT_FOUND)))
+    (begin
+      (asserts! (is-sensor-trusted tx-sender) ERR_LOW_REPUTATION)
+      (asserts! (not (get finalized review)) ERR_INVALID_DATA)
+      (asserts! (is-none (map-get? review-votes {review-id: review-id, voter: tx-sender})) ERR_ALREADY_EXISTS)
+      (map-set review-votes {review-id: review-id, voter: tx-sender} vote)
+      (map-set pending-reviews review-id
+        (merge review {
+          votes-for: (if vote (+ (get votes-for review) u1) (get votes-for review)),
+          votes-against: (if vote (get votes-against review) (+ (get votes-against review) u1)),
+          total-voters: (+ (get total-voters review) u1)
+        })
+      )
+      (ok true)
+    )
+  )
+)
+(define-public (finalize-review (review-id uint))
+  (let ((review (unwrap! (map-get? pending-reviews review-id) ERR_NOT_FOUND)))
+    (begin
+      (asserts! (not (get finalized review)) ERR_INVALID_DATA)
+      (asserts! (>= (get total-voters review) u3) ERR_INVALID_DATA)
+      (let ((approved (> (get votes-for review) (get votes-against review))))
+        (map-set pending-reviews review-id (merge review {finalized: true}))
+        (if approved
+          (let ((reading (unwrap! (map-get? rainfall-readings (get reading-id review)) ERR_NOT_FOUND)))
+            (map-set rainfall-readings (get reading-id review) (merge reading {verified: true}))
+          )
+          true
+        )
+        (ok approved)
+      )
     )
   )
 )
